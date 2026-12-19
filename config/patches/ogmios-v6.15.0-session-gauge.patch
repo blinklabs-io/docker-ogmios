@@ -1,0 +1,131 @@
+diff --git a/server/ogmios.cabal b/server/ogmios.cabal
+index ac475745..c6e21987 100644
+--- a/server/ogmios.cabal
++++ b/server/ogmios.cabal
+@@ -288,6 +288,7 @@ test-suite unit
+   type: exitcode-stdio-1.0
+   main-is: Spec.hs
+   other-modules:
++      Ogmios.App.MetricsSpec
+       Ogmios.App.Protocol.ChainSyncSpec
+       Ogmios.App.Protocol.TxMonitorSpec
+       Ogmios.App.Protocol.TxSubmissionSpec
+diff --git a/server/src/Ogmios/App/Metrics.hs b/server/src/Ogmios/App/Metrics.hs
+index 9f107eed..fc26faa1 100644
+--- a/server/src/Ogmios/App/Metrics.hs
++++ b/server/src/Ogmios/App/Metrics.hs
+@@ -34,6 +34,9 @@ import Ogmios.Prelude hiding
+     , min
+     )
+
++import Ogmios.Control.Exception
++    ( MonadThrow (bracket_)
++    )
+ import Ogmios.Control.MonadClock
+     ( MonadClock (..)
+     , diffTimeToMilliseconds
+@@ -129,19 +132,17 @@ newSensors = do
+ -- - A distribution of the sessions' durations
+ --
+ recordSession
+-    :: (MonadClock m, MonadMetrics m)
++    :: (MonadClock m, MonadMetrics m, MonadThrow m)
+     => Sensors m
+     -> m a
+     -> m a
+ recordSession sensors session = do
+     count (totalConnectionsCounter sensors)
+-    increment (activeConnectionsGauge sensors)
+-
+-    (a, duration) <- second ms <$> timed session
+-
+-    record (sessionDurationsDistribution sensors) duration
+-    decrement (activeConnectionsGauge sensors)
+-
++    (a, duration) <- bracket_
++        (increment (activeConnectionsGauge sensors))
++        (decrement (activeConnectionsGauge sensors))
++        (timed session)
++    record (sessionDurationsDistribution sensors) (ms duration)
+     return a
+   where
+     ms :: DiffTime -> Double
+diff --git a/server/test/unit/Ogmios/App/MetricsSpec.hs b/server/test/unit/Ogmios/App/MetricsSpec.hs
+new file mode 100644
+index 00000000..9313240e
+--- /dev/null
++++ b/server/test/unit/Ogmios/App/MetricsSpec.hs
+@@ -0,0 +1,73 @@
++-- This Source Code Form is subject to the terms of the Mozilla Public
++-- License, v. 2.0. If a copy of the MPL was not distributed with this
++-- file, You can obtain one at http://mozilla.org/MPL/2.0/.
++
++module Ogmios.App.MetricsSpec
++    ( spec
++    ) where
++
++import Ogmios.Prelude
++
++import Control.Concurrent.MVar
++    ( newEmptyMVar
++    , putMVar
++    , takeMVar
++    )
++import Control.Exception
++    ( throwIO
++    )
++import Ogmios.App.Metrics
++    ( Sensors (..)
++    , newSensors
++    , recordSession
++    )
++import Ogmios.Control.MonadAsync
++    ( MonadAsync (..)
++    )
++import Ogmios.Control.MonadClock
++    ( idle
++    )
++import Ogmios.Control.MonadMetrics
++    ( readCounter
++    , readGauge
++    )
++import System.IO.Error
++    ( userError
++    )
++import Test.Hspec
++    ( Spec
++    , context
++    , it
++    , parallel
++    , shouldReturn
++    , shouldThrow
++    )
++
++spec :: Spec
++spec = parallel $ context "recordSession" $ do
++    it "only counts a successful session while it is running" $ do
++        sensors <- newSensors @IO
++        let active = readGauge (activeConnectionsGauge sensors)
++        recordSession sensors active `shouldReturn` 1
++        active `shouldReturn` 0
++        readCounter (totalConnectionsCounter sensors) `shouldReturn` 1
++
++    it "releases the active connection and propagates the session error" $ do
++        sensors <- newSensors @IO
++        let failure = userError "connection lost"
++        recordSession sensors (throwIO failure) `shouldThrow` (== failure)
++        readGauge (activeConnectionsGauge sensors) `shouldReturn` 0
++        readCounter (totalConnectionsCounter sensors) `shouldReturn` 1
++
++    it "releases only the cancelled session when two sessions overlap" $ do
++        sensors <- newSensors @IO
++        let active = readGauge (activeConnectionsGauge sensors)
++        started <- newEmptyMVar
++        recordSession sensors $ do
++            withAsync (recordSession sensors (putMVar started () >> idle)) $ \worker -> do
++                takeMVar started
++                active `shouldReturn` 2
++                cancel worker
++            active `shouldReturn` 1
++        active `shouldReturn` 0
++        readCounter (totalConnectionsCounter sensors) `shouldReturn` 2

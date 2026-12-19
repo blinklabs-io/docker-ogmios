@@ -2,12 +2,16 @@ FROM ghcr.io/blinklabs-io/haskell:9.6.7-3.12.1.0-4 AS ogmios-build
 # Install ogmios
 ARG OGMIOS_VERSION=v6.15.0
 ENV OGMIOS_VERSION=${OGMIOS_VERSION}
+COPY config/patches/ogmios-v6.15.0-session-gauge.patch /tmp/session-gauge.patch
 RUN echo "Building tags/${OGMIOS_VERSION}..." \
     && echo tags/${OGMIOS_VERSION} > /OGMIOS_BRANCH \
     && git clone https://github.com/IntersectMBO/ogmios.git \
     && cd ogmios \
     && git fetch --all --recurse-submodules --tags \
     && git checkout tags/${OGMIOS_VERSION} \
+    && if [ "$OGMIOS_VERSION" = "v6.15.0" ]; then \
+         git apply --check /tmp/session-gauge.patch && git apply /tmp/session-gauge.patch; \
+       fi \
     && git submodule update --init --recursive \
     && cd server \
     && echo "with-compiler: ghc-${GHC_VERSION}" >> cabal.project.local \

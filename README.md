@@ -9,6 +9,11 @@ image carries the executable and shared runtime libraries.
 The default build targets [Ogmios v6.15.0](https://github.com/IntersectMBO/ogmios/releases/tag/v6.15.0)
 and requires cardano-node 10.7.0 or newer.
 
+For `v6.15.0`, the build applies a [session metrics patch](config/patches/ogmios-v6.15.0-session-gauge.patch)
+so failed or cancelled sessions release their active connection count.
+Other upstream tags skip this patch. The binary still reports its upstream
+version. Use the image tag or digest to identify the Blink Labs revision.
+
 ## Building
 
 ```bash
