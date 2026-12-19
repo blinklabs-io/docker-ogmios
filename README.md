@@ -6,7 +6,8 @@ Debian. This follows the same general pattern as
 a Blink Haskell build image compiles the upstream release, then a slim runtime
 image carries the executable and shared runtime libraries.
 
-The default build currently targets upstream tag `v6.14.0.2`.
+The default build targets [Ogmios v6.15.0](https://github.com/IntersectMBO/ogmios/releases/tag/v6.15.0)
+and requires cardano-node 10.7.0 or newer.
 
 ## Building
 

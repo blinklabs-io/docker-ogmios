@@ -1,6 +1,6 @@
 FROM ghcr.io/blinklabs-io/haskell:9.6.7-3.12.1.0-4 AS ogmios-build
 # Install ogmios
-ARG OGMIOS_VERSION=v6.14.0.2
+ARG OGMIOS_VERSION=v6.15.0
 ENV OGMIOS_VERSION=${OGMIOS_VERSION}
 RUN echo "Building tags/${OGMIOS_VERSION}..." \
     && echo tags/${OGMIOS_VERSION} > /OGMIOS_BRANCH \
