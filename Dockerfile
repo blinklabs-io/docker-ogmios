@@ -19,6 +19,11 @@ RUN echo "Building tags/${OGMIOS_VERSION}..." \
     && cabal build exe:ogmios \
     && mkdir -p /root/.local/bin/ \
     && cp -p "$(cabal list-bin exe:ogmios)" /root/.local/bin/ \
+    && if [ "$OGMIOS_VERSION" = "v6.15.0" ]; then \
+         apt-get update -qq \
+         && apt-get install -y --no-install-recommends libpcre3-dev \
+         && cabal test ogmios:test:unit --test-options="--match recordSession --fail-on=empty"; \
+       fi \
     && rm -rf /root/.cabal/packages \
     && rm -rf /usr/local/lib/ghc-${GHC_VERSION}/ /usr/local/share/doc/ghc-${GHC_VERSION}/ \
     && rm -rf /code/ogmios/server/dist-newstyle/ \
