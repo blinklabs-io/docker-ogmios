@@ -14,6 +14,19 @@ so failed or cancelled sessions release their active connection count.
 Other upstream tags skip this patch. The binary still reports its upstream
 version. Use the image tag or digest to identify the Blink Labs revision.
 
+The patched image exports these gauges on `/metrics` for each Ogmios process.
+
+| Gauge | What it counts |
+| --- | --- |
+| `ogmios_active_connections` | Accepted WebSocket sessions still open, including idle sessions. |
+| `ogmios_busy_connections` | Sessions waiting for at least one response, including time waiting for the node. |
+| `ogmios_idle_connections` | Open sessions with no unanswered requests. These still hold resources. |
+| `ogmios_in_flight_requests` | Messages received but awaiting a response. One busy session can have several. |
+| `ogmios_backend_connections` | Negotiated node connections serving sessions. Excludes the health client. |
+
+Busy plus idle equals active. Closing a session removes its outstanding
+requests. TCP sockets in `TIME_WAIT` do not count as sessions.
+
 ## Building
 
 ```bash

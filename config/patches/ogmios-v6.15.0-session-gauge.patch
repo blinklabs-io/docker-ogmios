@@ -1,5 +1,33 @@
+diff --git a/server/modules/ouroboros-network-ogmios/src/Cardano/Network/Protocol/NodeToClient.hs b/server/modules/ouroboros-network-ogmios/src/Cardano/Network/Protocol/NodeToClient.hs
+index 82734e8..82cdc17 100644
+--- a/server/modules/ouroboros-network-ogmios/src/Cardano/Network/Protocol/NodeToClient.hs
++++ b/server/modules/ouroboros-network-ogmios/src/Cardano/Network/Protocol/NodeToClient.hs
+@@ -339,6 +339,8 @@ mkClient
+         )
+     => (forall a. m a -> IO a)
+         -- ^ A natural transformation to unlift a particular 'm' into 'IO'.
++    -> (forall a. m a -> m a)
++        -- ^ Wrap the one chain-sync worker started per negotiated connection.
+     -> Tracer m (TraceClient (SerializedTransaction Block) (SubmitTransactionError Block))
+         -- ^ Base trace for underlying protocols
+     -> EpochSlots
+@@ -346,12 +348,12 @@ mkClient
+     -> Clients m Block
+         -- ^ Clients with the driving logic
+     -> (NodeToClientVersion -> NodeToClientVersionData -> Client IO)
+-mkClient unlift tr epochSlots clients = \nodeToClientV nodeToClientVData ->
++mkClient unlift withConnection tr epochSlots clients = \nodeToClientV nodeToClientVData ->
+     nodeToClientProtocols
+         NodeToClientProtocols
+             { localChainSyncProtocol =
+                 InitiatorProtocolOnly $ MiniProtocolCb $ \_ctx channel ->
+-                    localChainSync unlift trChainSync
++                    localChainSync (unlift . withConnection) trChainSync
+                         (codecChainSync nodeToClientV)
+                         (chainSyncClient clients)
+                         (hoistChannel liftIO channel)
 diff --git a/server/ogmios.cabal b/server/ogmios.cabal
-index ac475745..c6e21987 100644
+index ac47574..c6e2198 100644
 --- a/server/ogmios.cabal
 +++ b/server/ogmios.cabal
 @@ -288,6 +288,7 @@ test-suite unit
@@ -10,11 +38,36 @@ index ac475745..c6e21987 100644
        Ogmios.App.Protocol.ChainSyncSpec
        Ogmios.App.Protocol.TxMonitorSpec
        Ogmios.App.Protocol.TxSubmissionSpec
+diff --git a/server/src/Ogmios/App/Health.hs b/server/src/Ogmios/App/Health.hs
+index 394f082..02b711f 100644
+--- a/server/src/Ogmios/App/Health.hs
++++ b/server/src/Ogmios/App/Health.hs
+@@ -248,7 +248,7 @@ connectHealthCheckClient
+ connectHealthCheckClient tr embed (HealthCheckClient clients) = do
+     NetworkParameters{slotsPerEpoch,networkMagic} <- asks (view typed)
+     Configuration{nodeSocket} <- asks (view typed)
+-    let client = mkClient embed nullTracer slotsPerEpoch clients
++    let client = mkClient embed id nullTracer slotsPerEpoch clients
+     connectClient nullTracer client (NodeToClientVersionData networkMagic False) nodeSocket
+         & onExceptions nodeSocket
+         & foreverCalmly
 diff --git a/server/src/Ogmios/App/Metrics.hs b/server/src/Ogmios/App/Metrics.hs
-index 9f107eed..fc26faa1 100644
+index 9f107ee..f3a8bb0 100644
 --- a/server/src/Ogmios/App/Metrics.hs
 +++ b/server/src/Ogmios/App/Metrics.hs
-@@ -34,6 +34,9 @@ import Ogmios.Prelude hiding
+@@ -18,7 +18,11 @@ module Ogmios.App.Metrics
+       -- * Sensors
+     , Sensors (..)
+     , newSensors
++    , Session
+     , recordSession
++    , beginRequest
++    , finishRequest
++    , recordBackend
+
+       -- * Sampler
+     , Sampler
+@@ -34,6 +38,9 @@ import Ogmios.Prelude hiding
      , min
      )
 
@@ -24,14 +77,96 @@ index 9f107eed..fc26faa1 100644
  import Ogmios.Control.MonadClock
      ( MonadClock (..)
      , diffTimeToMilliseconds
-@@ -129,19 +132,17 @@ newSensors = do
- -- - A distribution of the sessions' durations
- --
+@@ -54,6 +61,9 @@ import Ogmios.Control.MonadMetrics
+     , readGauge
+     , record
+     )
++import Ogmios.Control.MonadSTM
++    ( MonadSTM (..)
++    )
+ import Ogmios.Data.Metrics
+     ( DistributionStats (..)
+     , Metrics (..)
+@@ -93,7 +103,8 @@ import qualified System.Metrics.Gauge as Ekg.Gauge
+ -- | An interface for capturing application metrics and measuring all sort of
+ -- things that are application-specific.
+ data Sensors (m :: Type -> Type) = Sensors
+-    { activeConnectionsGauge :: Gauge m
++    { connectionCounts :: TVar m Counts
++    , backendConnectionsGauge :: Gauge m
+     , totalConnectionsCounter :: Counter m
+     , sessionDurationsDistribution :: Distribution m
+     , totalMessagesCounter :: Counter m
+@@ -103,45 +114,74 @@ data Sensors (m :: Type -> Type) = Sensors
+ -- | Initialize new application sensors in 'IO'.
+ newSensors
+     :: forall m.
+-        ( Gauge m ~ Ekg.Gauge.Gauge
++        ( TVar m ~ TVar IO
++        , Gauge m ~ Ekg.Gauge.Gauge
+         , Counter m ~ Ekg.Counter.Counter
+         , Distribution m ~ Ekg.Distribution.Distribution
+         )
+     => IO (Sensors m)
+ newSensors = do
+-    activeConnectionsGauge <- Ekg.Gauge.new
++    connectionCounts <- newTVarIO (Counts 0 0 0)
++    backendConnectionsGauge <- Ekg.Gauge.new
+     totalConnectionsCounter <- Ekg.Counter.new
+     sessionDurationsDistribution <- Ekg.Distribution.new
+     totalMessagesCounter <- Ekg.Counter.new
+     totalUnroutedCounter <- Ekg.Counter.new
+     pure Sensors
+-        { activeConnectionsGauge
++        { connectionCounts
++        , backendConnectionsGauge
+         , totalConnectionsCounter
+         , sessionDurationsDistribution
+         , totalMessagesCounter
+         , totalUnroutedCounter
+         }
+
+--- | Record some metrics about a given session. In particular, we have:
+---
+--- - A counter incremented for each connection
+--- - A gauge counting the number of live connections
+--- - A distribution of the sessions' durations
+---
++-- | Open sessions, busy sessions and unanswered requests. Update together so
++-- a scrape cannot observe a partially completed transition.
++data Counts = Counts !Integer !Integer !Integer
++
++-- | Each session owns its outstanding requests, including pipelined work.
++data Session m = Session !(TVar m Counts) !(TVar m Integer)
++
++beginRequest :: MonadSTM m => Session m -> m ()
++beginRequest (Session counts pending) = atomically $ do
++    n <- readTVar pending
++    writeTVar pending (n + 1)
++    modifyTVar' counts $ \(Counts open busy requests) ->
++        Counts open (if n == 0 then busy + 1 else busy) (requests + 1)
++
++finishRequest :: MonadSTM m => Session m -> m ()
++finishRequest (Session counts pending) = atomically $ do
++    n <- readTVar pending
++    when (n > 0) $ do
++        writeTVar pending (n - 1)
++        modifyTVar' counts $ \(Counts open busy requests) ->
++            Counts open (if n == 1 then busy - 1 else busy) (requests - 1)
++
++-- | One running chain-sync protocol per negotiated node connection.
++recordBackend :: (MonadMetrics m, MonadThrow m) => Sensors m -> m a -> m a
++recordBackend sensors = bracket_ (increment gauge) (decrement gauge)
++  where
++    gauge = backendConnectionsGauge sensors
++
++-- | Release any unanswered requests when the session's workers have stopped.
  recordSession
 -    :: (MonadClock m, MonadMetrics m)
-+    :: (MonadClock m, MonadMetrics m, MonadThrow m)
++    :: (MonadClock m, MonadMetrics m, MonadThrow m, MonadSTM m)
      => Sensors m
-     -> m a
+-    -> m a
++    -> (Session m -> m a)
      -> m a
  recordSession sensors session = do
      count (totalConnectionsCounter sensors)
@@ -42,20 +177,176 @@ index 9f107eed..fc26faa1 100644
 -    record (sessionDurationsDistribution sensors) duration
 -    decrement (activeConnectionsGauge sensors)
 -
-+    (a, duration) <- bracket_
-+        (increment (activeConnectionsGauge sensors))
-+        (decrement (activeConnectionsGauge sensors))
-+        (timed session)
++    pending <- newTVarIO 0
++    let counts = connectionCounts sensors
++        acquire = atomically $ modifyTVar' counts $ \(Counts open busy requests) ->
++            Counts (open + 1) busy requests
++        release = atomically $ do
++            n <- readTVar pending
++            modifyTVar' counts $ \(Counts open busy requests) ->
++                Counts (open - 1) (if n > 0 then busy - 1 else busy) (requests - n)
++    (a, duration) <- bracket_ acquire release (timed (session (Session counts pending)))
 +    record (sessionDurationsDistribution sensors) (ms duration)
      return a
    where
      ms :: DiffTime -> Double
+@@ -194,12 +234,16 @@ newSampler tr = do
+ sample
+     :: forall m.
+         ( MonadMetrics m
++        , MonadSTM m
+         )
+     => Sampler RuntimeStats m
+     -> Sensors m
+     -> m Metrics
+ sample sampleRuntime sensors = do
+-    activeConnections <- readGauge (activeConnectionsGauge sensors)
++    Counts activeConnections busyConnections inFlightRequests <-
++        readTVarIO (connectionCounts sensors)
++    let idleConnections = activeConnections - busyConnections
++    backendConnections <- readGauge (backendConnectionsGauge sensors)
+     totalConnections  <- readCounter (totalConnectionsCounter sensors)
+     sessionDurations  <- readDistribution mkStats (sessionDurationsDistribution sensors)
+     totalMessages     <- readCounter (totalMessagesCounter sensors)
+@@ -208,6 +252,10 @@ sample sampleRuntime sensors = do
+     sampleRuntime <&> \runtimeStats -> Metrics
+         { runtimeStats
+         , activeConnections
++        , busyConnections
++        , idleConnections
++        , inFlightRequests
++        , backendConnections
+         , totalConnections
+         , sessionDurations
+         , totalMessages
+diff --git a/server/src/Ogmios/App/Server/WebSocket.hs b/server/src/Ogmios/App/Server/WebSocket.hs
+index a0b0907..cb0e6fd 100644
+--- a/server/src/Ogmios/App/Server/WebSocket.hs
++++ b/server/src/Ogmios/App/Server/WebSocket.hs
+@@ -50,6 +50,10 @@ import Ogmios.App.Configuration
+     )
+ import Ogmios.App.Metrics
+     ( Sensors (..)
++    , Session
++    , beginRequest
++    , finishRequest
++    , recordBackend
+     , recordSession
+     )
+ import Ogmios.App.Protocol
+@@ -246,12 +250,12 @@ newWebSocketApp tr unliftIO = do
+
+     return $ \pending -> unliftIO $ do
+         logWith tr $ WebSocketConnectionAccepted (userAgent pending)
+-        recordSession sensors $ onExceptions $ acceptRequest pending $ \conn -> do
++        onExceptions $ acceptRequest pending $ \conn -> recordSession sensors $ \session -> do
+             let trClient = contramap WebSocketClient tr
+             withExecutionUnitsEvaluator tr $ \exUnitsEvaluator exUnitsClients -> do
+-                withOuroborosClients tr opts codecs maxInFlight sensors exUnitsEvaluator getGenesisConfig conn $ \protocolsClients -> do
+-                    let clientA = mkClient unliftIO (natTracer liftIO trClient) slotsPerEpoch protocolsClients
+-                    let clientB = mkClient unliftIO (natTracer liftIO trClient) slotsPerEpoch exUnitsClients
++                withOuroborosClients tr opts codecs maxInFlight sensors session exUnitsEvaluator getGenesisConfig conn $ \protocolsClients -> do
++                    let clientA = mkClient unliftIO (recordBackend sensors) (natTracer liftIO trClient) slotsPerEpoch protocolsClients
++                    let clientB = mkClient unliftIO (recordBackend sensors) (natTracer liftIO trClient) slotsPerEpoch exUnitsClients
+                     let vData  = NodeToClientVersionData networkMagic False
+                     concurrently_
+                        (connectClient trClient clientA vData nodeSocket)
+@@ -349,12 +353,13 @@ withOuroborosClients
+     -> (ChainSyncCodecs Block, StateQueryCodecs Block, TxMonitorCodecs Block, TxSubmissionCodecs Block)
+     -> MaxInFlight
+     -> Sensors m
++    -> Session m
+     -> ExecutionUnitsEvaluator m Block
+     -> GetGenesisConfig m
+     -> Connection
+     -> (Clients m Block -> m a)
+     -> m a
+-withOuroborosClients tr opts codecs maxInFlight sensors exUnitsEvaluator getGenesisConfig conn action = do
++withOuroborosClients tr opts codecs maxInFlight sensors session exUnitsEvaluator getGenesisConfig conn action = do
+     (chainSyncQ, stateQueryQ, txSubmissionQ, txMonitorQ) <-
+         atomically $ (,,,)
+             <$> newTQueue
+@@ -383,7 +388,9 @@ withOuroborosClients tr opts codecs maxInFlight sensors exUnitsEvaluator getGene
+             logWith tr . WebSocketUnknownException . toText . displayException
+
+     yield :: Json -> m ()
+-    yield = send conn . jsonToByteString
++    yield response = do
++        send conn (jsonToByteString response)
++        finishRequest session
+
+     push :: TQueue m any -> any -> m ()
+     push queue = atomically . writeTQueue queue
+@@ -399,8 +406,9 @@ withOuroborosClients tr opts codecs maxInFlight sensors exUnitsEvaluator getGene
+         -> TQueue m (TxMonitorMessage Block)
+         -> m ()
+     routeMessage cache chainSyncQ stateQueryQ txSubmissionQ txMonitorQ = do
+-        count (totalMessagesCounter sensors)
+         bytes <- receive conn
++        beginRequest session
++        count (totalMessagesCounter sensors)
+         case cache of
+             Just (prev, again) | prev == bytes ->
+                 again *> routeMessage cache chainSyncQ stateQueryQ txSubmissionQ txMonitorQ
+diff --git a/server/src/Ogmios/Data/Metrics.hs b/server/src/Ogmios/Data/Metrics.hs
+index 0597246..83a998c 100644
+--- a/server/src/Ogmios/Data/Metrics.hs
++++ b/server/src/Ogmios/Data/Metrics.hs
+@@ -38,7 +38,15 @@ data Metrics = Metrics
+     { runtimeStats :: !RuntimeStats
+     -- ^ Proportion of the time spent doing actual work (vs garbage collecting)
+     , activeConnections :: !Integer
+-    -- ^ Number of currently active connections
++    -- ^ Accepted WebSocket sessions, including idle sessions
++    , busyConnections :: !Integer
++    -- ^ Sessions with at least one unanswered request
++    , idleConnections :: !Integer
++    -- ^ Sessions without unanswered requests
++    , inFlightRequests :: !Integer
++    -- ^ Received messages awaiting a response
++    , backendConnections :: !Integer
++    -- ^ Negotiated node connections serving WebSocket sessions
+     , totalConnections :: !Integer
+     -- ^ Total connections since the last restart
+     , sessionDurations :: !DistributionStats
+@@ -54,7 +62,7 @@ instance ToJSON Metrics where
+
+ -- | Empty 'Metrics', for initialization.
+ emptyMetrics :: Metrics
+-emptyMetrics = Metrics emptyRuntimeStats 0 0 emptyDistributionStats 0 0
++emptyMetrics = Metrics emptyRuntimeStats 0 0 0 0 0 0 emptyDistributionStats 0 0
+
+ --
+ -- RuntimeStats
+diff --git a/server/src/Ogmios/Data/Metrics/Prometheus.hs b/server/src/Ogmios/Data/Metrics/Prometheus.hs
+index 9dc606e..d494351 100644
+--- a/server/src/Ogmios/Data/Metrics/Prometheus.hs
++++ b/server/src/Ogmios/Data/Metrics/Prometheus.hs
+@@ -99,6 +99,18 @@ mkPrometheusMetrics Health{..} =
+         , [ ( "active_connections"
+             , mkGauge $ fromInteger activeConnections
+             )
++          , ( "busy_connections"
++            , mkGauge $ fromInteger busyConnections
++            )
++          , ( "idle_connections"
++            , mkGauge $ fromInteger idleConnections
++            )
++          , ( "in_flight_requests"
++            , mkGauge $ fromInteger inFlightRequests
++            )
++          , ( "backend_connections"
++            , mkGauge $ fromInteger backendConnections
++            )
+           ]
+
+         , [ ( "total_connections"
 diff --git a/server/test/unit/Ogmios/App/MetricsSpec.hs b/server/test/unit/Ogmios/App/MetricsSpec.hs
 new file mode 100644
-index 00000000..9313240e
+index 0000000..41b25ce
 --- /dev/null
 +++ b/server/test/unit/Ogmios/App/MetricsSpec.hs
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,118 @@
 +-- This Source Code Form is subject to the terms of the Mozilla Public
 +-- License, v. 2.0. If a copy of the MPL was not distributed with this
 +-- file, You can obtain one at http://mozilla.org/MPL/2.0/.
@@ -75,9 +366,14 @@ index 00000000..9313240e
 +    ( throwIO
 +    )
 +import Ogmios.App.Metrics
-+    ( Sensors (..)
++    ( Metrics (..)
++    , Sensors (..)
++    , beginRequest
++    , finishRequest
 +    , newSensors
++    , recordBackend
 +    , recordSession
++    , sample
 +    )
 +import Ogmios.Control.MonadAsync
 +    ( MonadAsync (..)
@@ -87,7 +383,9 @@ index 00000000..9313240e
 +    )
 +import Ogmios.Control.MonadMetrics
 +    ( readCounter
-+    , readGauge
++    )
++import Ogmios.Data.Metrics
++    ( emptyRuntimeStats
 +    )
 +import System.IO.Error
 +    ( userError
@@ -105,27 +403,80 @@ index 00000000..9313240e
 +spec = parallel $ context "recordSession" $ do
 +    it "only counts a successful session while it is running" $ do
 +        sensors <- newSensors @IO
-+        let active = readGauge (activeConnectionsGauge sensors)
-+        recordSession sensors active `shouldReturn` 1
++        let active = activeConnections <$> snapshot sensors
++        recordSession sensors (const active) `shouldReturn` 1
 +        active `shouldReturn` 0
 +        readCounter (totalConnectionsCounter sensors) `shouldReturn` 1
 +
 +    it "releases the active connection and propagates the session error" $ do
 +        sensors <- newSensors @IO
 +        let failure = userError "connection lost"
-+        recordSession sensors (throwIO failure) `shouldThrow` (== failure)
-+        readGauge (activeConnectionsGauge sensors) `shouldReturn` 0
++        recordSession sensors (const (throwIO failure)) `shouldThrow` (== failure)
++        (activeConnections <$> snapshot sensors) `shouldReturn` 0
 +        readCounter (totalConnectionsCounter sensors) `shouldReturn` 1
 +
 +    it "releases only the cancelled session when two sessions overlap" $ do
 +        sensors <- newSensors @IO
-+        let active = readGauge (activeConnectionsGauge sensors)
 +        started <- newEmptyMVar
-+        recordSession sensors $ do
-+            withAsync (recordSession sensors (putMVar started () >> idle)) $ \worker -> do
++        let worker = recordSession sensors $ \session -> recordBackend sensors $ do
++                beginRequest session
++                beginRequest session
++                putMVar started ()
++                idle
++        recordSession sensors $ \other -> do
++            beginRequest other
++            withAsync worker $ \thread -> do
 +                takeMVar started
-+                active `shouldReturn` 2
-+                cancel worker
-+            active `shouldReturn` 1
-+        active `shouldReturn` 0
++                counts sensors `shouldReturn` (2, 2, 0, 3, 1)
++                cancel thread
++            counts sensors `shouldReturn` (1, 1, 0, 1, 0)
++        counts sensors `shouldReturn` (0, 0, 0, 0, 0)
 +        readCounter (totalConnectionsCounter sensors) `shouldReturn` 2
++
++    it "keeps a pipelined session busy until its last response" $ do
++        sensors <- newSensors @IO
++        recordSession sensors $ \session -> recordSession sensors $ \_ -> do
++            counts sensors `shouldReturn` (2, 0, 2, 0, 0)
++            beginRequest session
++            beginRequest session
++            counts sensors `shouldReturn` (2, 1, 1, 2, 0)
++            finishRequest session
++            counts sensors `shouldReturn` (2, 1, 1, 1, 0)
++            finishRequest session
++            counts sensors `shouldReturn` (2, 0, 2, 0, 0)
++
++    it "counts both node connections independently of session activity" $ do
++        sensors <- newSensors @IO
++        recordSession sensors $ \_ -> do
++            recordBackend sensors $ recordBackend sensors $
++                counts sensors `shouldReturn` (1, 0, 1, 0, 2)
++            counts sensors `shouldReturn` (1, 0, 1, 0, 0)
++
++snapshot :: Sensors IO -> IO Metrics
++snapshot = sample (pure emptyRuntimeStats)
++
++counts :: Sensors IO -> IO (Integer, Integer, Integer, Integer, Integer)
++counts sensors = do
++    metrics <- snapshot sensors
++    pure
++        ( activeConnections metrics
++        , busyConnections metrics
++        , idleConnections metrics
++        , inFlightRequests metrics
++        , backendConnections metrics
++        )
+diff --git a/server/test/unit/Ogmios/Data/MetricsSpec.hs b/server/test/unit/Ogmios/Data/MetricsSpec.hs
+index 8533fbb..efdb1b2 100644
+--- a/server/test/unit/Ogmios/Data/MetricsSpec.hs
++++ b/server/test/unit/Ogmios/Data/MetricsSpec.hs
+@@ -35,6 +35,10 @@ spec = parallel $ do
+         eqShowJson "Metrics" emptyMetrics $ \metrics -> do
+             runtimeStats metrics `shouldBe` emptyRuntimeStats
+             activeConnections metrics `shouldBe` 0
++            busyConnections metrics `shouldBe` 0
++            idleConnections metrics `shouldBe` 0
++            inFlightRequests metrics `shouldBe` 0
++            backendConnections metrics `shouldBe` 0
+             totalConnections metrics `shouldBe` 0
+             sessionDurations metrics `shouldBe` emptyDistributionStats
+             totalMessages metrics `shouldBe` 0
