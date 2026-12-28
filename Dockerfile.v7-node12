@@ -51,7 +51,9 @@ COPY --from=build /usr/local/lib/libsodium.so* /usr/local/lib/
 COPY --from=build /usr/local/lib/libsecp256k1.so* /usr/local/lib/
 COPY --from=build /ogmios /usr/local/bin/ogmios
 COPY --from=build /source-provenance.json /usr/local/share/ogmios/source-provenance.json
-RUN apt-get update -qq \
+RUN test "${#VCS_REF}" -eq 40 \
+    && case "$VCS_REF" in *[!0-9a-f]*) exit 1 ;; esac \
+    && apt-get update -qq \
     && apt-get install -y --no-install-recommends ca-certificates libgmp10 zlib1g \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/ogmios --version | grep -Fx 'v7.0.0 (b3a830a1)'
