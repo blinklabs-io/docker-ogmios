@@ -22,7 +22,7 @@ RUN --mount=type=cache,id=ogmios-cabal-packages-arm64,sharing=locked,target=/roo
     --mount=type=cache,id=ogmios-cabal-store-arm64-ghc967,sharing=locked,target=/root/.local/state/cabal/store \
     --mount=type=cache,id=ogmios-v7-dist-arm64-ghc967,sharing=locked,target=/ogmios-v7-dist \
     test "$(dpkg --print-architecture)" = arm64 \
-    && echo "3bc696a912cb9d68755748b4dfc2c109724f03a455c70a8fd79d392ed7e1bc8c  /tmp/v7-node12.patch" | sha256sum --check \
+    && echo "bf75f4c784b96f42c676ef042371bd6face77891de3de337a12b82bd4d9a486d  /tmp/v7-node12.patch" | sha256sum --check \
     && cabal path --remote-repo-cache --store-dir > /tmp/cabal-paths \
     && grep -Fx 'remote-repo-cache: /root/.cache/cabal/packages' /tmp/cabal-paths \
     && grep -Fx 'store-dir: /root/.local/state/cabal/store' /tmp/cabal-paths \
@@ -45,7 +45,7 @@ LABEL org.opencontainers.image.source="https://github.com/blinklabs-io/docker-og
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.version="7.0.0-node12-1" \
       io.blinklabs.ogmios.upstream-revision="b3a830a1bf2fbfd0ce1fd0fb238aee2d73d7cdbe" \
-      io.blinklabs.ogmios.patch-sha256="3bc696a912cb9d68755748b4dfc2c109724f03a455c70a8fd79d392ed7e1bc8c"
+      io.blinklabs.ogmios.patch-sha256="bf75f4c784b96f42c676ef042371bd6face77891de3de337a12b82bd4d9a486d"
 ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/lib64
 COPY --from=build /usr/local/lib/libsodium.so* /usr/local/lib/
 COPY --from=build /usr/local/lib/libsecp256k1.so* /usr/local/lib/
@@ -58,6 +58,6 @@ RUN test "${#VCS_REF}" -eq 40 \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/ogmios --version | grep -Fx 'v7.0.0 (b3a830a1)'
 EXPOSE 1337
-HEALTHCHECK --interval=10s --timeout=5s --retries=3 CMD ["/usr/local/bin/ogmios", "health-check"]
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 CMD ["/usr/local/bin/ogmios", "health-check", "--port", "1337"]
 STOPSIGNAL SIGINT
 ENTRYPOINT ["/usr/local/bin/ogmios"]

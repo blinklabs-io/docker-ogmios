@@ -1,5 +1,5 @@
 diff --git a/clients/TypeScript/packages/schema/src/index.ts b/clients/TypeScript/packages/schema/src/index.ts
-index 1d26902..3766b0d 100644
+index 1d26902..e2b93fb 100644
 --- a/clients/TypeScript/packages/schema/src/index.ts
 +++ b/clients/TypeScript/packages/schema/src/index.ts
 @@ -25,6 +25,16 @@ export type TipOrOrigin = Tip | Origin;
@@ -84,7 +84,18 @@ index 1d26902..3766b0d 100644
    id: DigestBlake2B256;
    spends: "inputs" | "collaterals";
    inputs: TransactionOutputReference[];
-@@ -645,17 +654,50 @@ export interface Transaction {
+@@ -617,6 +626,10 @@ export interface Transaction {
+    * Scripts which must pass for the transaction to be valid. Meant to replace the 'withdraw-0' design pattern. From Dijkstra era only.
+    */
+   guards?: DigestBlake2B224[];
++  /**
++   * Credentials which must also appear in the 'guards' of the transaction. From Dijkstra era only.
++   */
++  topLevelGuards?: TopLevelGuard[];
+   proposals?: GovernanceProposal[];
+   votes?: GovernanceVote[];
+   metadata?: Metadata;
+@@ -645,17 +658,50 @@ export interface Transaction {
     */
    cbor?: string;
  }
@@ -140,7 +151,7 @@ index 1d26902..3766b0d 100644
  /**
   * A transaction output. 'datum' and 'datumHash' are never present together.
   */
-@@ -770,6 +812,7 @@ export interface StakePoolRegistration {
+@@ -770,6 +816,7 @@ export interface StakePoolRegistration {
    stakePool: StakePool;
  }
  export interface StakePool {
@@ -148,7 +159,7 @@ index 1d26902..3766b0d 100644
    id: StakePoolId;
    vrfVerificationKeyHash: DigestBlake2B256;
    owners: DigestBlake2B224[];
-@@ -780,6 +823,13 @@ export interface StakePool {
+@@ -780,6 +827,13 @@ export interface StakePool {
    metadata?: Anchor;
    relays: Relay[];
  }
@@ -162,7 +173,7 @@ index 1d26902..3766b0d 100644
  export interface Anchor {
    hash: DigestAny;
    url: string;
-@@ -913,6 +963,37 @@ export interface GovernanceProposalReference {
+@@ -913,6 +967,37 @@ export interface GovernanceProposalReference {
    index: UInt32;
  }
  export interface ProposedProtocolParameters {
@@ -200,7 +211,7 @@ index 1d26902..3766b0d 100644
    minFeeCoefficient?: UInt64;
    minFeeConstant?: ValueAdaOnly;
    minFeeReferenceScripts?: {
-@@ -966,6 +1047,10 @@ export interface ProposedProtocolParameters {
+@@ -966,6 +1051,10 @@ export interface ProposedProtocolParameters {
    delegateRepresentativeMaxIdleTime?: Epoch;
    version?: ProtocolVersion;
  }
@@ -211,7 +222,7 @@ index 1d26902..3766b0d 100644
  export interface CostModels {
    [k: string]: CostModel;
  }
-@@ -973,10 +1058,6 @@ export interface ScriptExecutionPrices {
+@@ -973,10 +1062,6 @@ export interface ScriptExecutionPrices {
    memory: Ratio;
    cpu: Ratio;
  }
@@ -222,7 +233,7 @@ index 1d26902..3766b0d 100644
  export interface StakePoolVotingThresholds {
    noConfidence: Ratio;
    constitutionalCommittee: {
-@@ -1172,31 +1253,6 @@ export interface RedeemerPointer {
+@@ -1172,31 +1257,6 @@ export interface RedeemerPointer {
    purpose: "spend" | "mint" | "publish" | "withdraw" | "vote" | "propose" | "guard";
    index: UInt64;
  }
@@ -254,7 +265,7 @@ index 1d26902..3766b0d 100644
  export interface SubTransaction {
    id: DigestBlake2B256;
    inputs: TransactionOutputReference[];
-@@ -1318,8 +1374,19 @@ export interface BlockPraos {
+@@ -1318,8 +1378,19 @@ export interface BlockPraos {
    };
    slot: Slot;
    transactions?: Transaction[];
@@ -276,7 +287,7 @@ index 1d26902..3766b0d 100644
    };
    issuer: {
      verificationKey: VerificationKey;
-@@ -1332,6 +1399,12 @@ export interface CertifiedVrf {
+@@ -1332,6 +1403,12 @@ export interface CertifiedVrf {
    proof?: VrfProof;
    output?: VrfOutput;
  }
@@ -289,7 +300,7 @@ index 1d26902..3766b0d 100644
  /**
   * Certificate identifying a stake pool operator.
   */
-@@ -2189,6 +2262,101 @@ export interface SubmitTransactionFailureStakePoolVRFKeyAlreadyRegistered {
+@@ -2189,6 +2266,101 @@ export interface SubmitTransactionFailureStakePoolVRFKeyAlreadyRegistered {
      [k: string]: unknown;
    };
  }
@@ -391,7 +402,7 @@ index 1d26902..3766b0d 100644
  /**
   * A transaction was rejected due to custom rules that prevented it from entering the mempool. A justification is given as 'data.error'.
   */
-@@ -2893,6 +3061,37 @@ export interface QueryLedgerStateProtocolParametersResponse {
+@@ -2893,6 +3065,37 @@ export interface QueryLedgerStateProtocolParametersResponse {
    id?: unknown;
  }
  export interface ProtocolParameters {
@@ -429,7 +440,7 @@ index 1d26902..3766b0d 100644
    minFeeCoefficient: UInt64;
    minFeeConstant: ValueAdaOnly;
    minFeeReferenceScripts?: MinFeeReferenceScripts;
-@@ -3093,6 +3292,7 @@ export interface QueryLedgerStateStakePoolsResponse {
+@@ -3093,6 +3296,7 @@ export interface QueryLedgerStateStakePoolsResponse {
   * The field 'stake' is only present when explicitly requested (see related state-queries). The schema may only contain an id (and a stake) should the pool have just retired, but still be considered for ratification in the ongoing epoch.
   */
  export interface StakePoolView {
@@ -437,7 +448,7 @@ index 1d26902..3766b0d 100644
    id: StakePoolId;
    vrfVerificationKeyHash?: DigestBlake2B256;
    owners?: DigestBlake2B224[];
-@@ -3306,6 +3506,7 @@ export interface GenesisConway {
+@@ -3306,6 +3510,7 @@ export interface GenesisConway {
   * An Dijkstra genesis configuration, with information used to bootstrap the era. Some parameters are also updatable across the era.
   */
  export interface GenesisDijkstra {
@@ -446,7 +457,7 @@ index 1d26902..3766b0d 100644
    maxReferenceScriptsSizePerTransaction: {
      bytes: UInt64;
 diff --git a/docs/static/cardano.json b/docs/static/cardano.json
-index 8d06c86..8d68912 100644
+index 8d06c86..3257e9b 100644
 --- a/docs/static/cardano.json
 +++ b/docs/static/cardano.json
 @@ -178,13 +178,76 @@
@@ -732,7 +743,19 @@ index 8d06c86..8d68912 100644
          { "$ref": "cardano.json#/definitions/Digest<Blake2b, 256>"
          }
        , "spends":
-@@ -2981,7 +3190,27 @@
+@@ -2872,6 +3081,11 @@
+         , "items": { "$ref": "cardano.json#/definitions/Digest<Blake2b, 224>" }
+         , "description": "Scripts which must pass for the transaction to be valid. Meant to replace the 'withdraw-0' design pattern. From Dijkstra era only."
+         }
++      , "topLevelGuards":
++        { "type": "array"
++        , "description": "Credentials which must also appear in the 'guards' of the transaction. From Dijkstra era only."
++        , "items": { "$ref": "cardano.json#/definitions/TopLevelGuard" }
++        }
+       , "proposals":
+         { "type": "array"
+         , "items": { "$ref": "cardano.json#/definitions/GovernanceProposal" }
+@@ -2981,7 +3195,27 @@
              }
            }
          }
@@ -761,7 +784,7 @@ index 8d06c86..8d68912 100644
      }
  
    , "TopLevelGuard":
-@@ -3331,5 +3560,43 @@
+@@ -3331,5 +3565,43 @@
      , "additionalProperties": { "$ref": "cardano.json#/definitions/Value<AdaOnly>" }
      , "propertyNames": { "pattern": "^stake(_test)?1[0-9a-z]+$" }
      }
@@ -3706,7 +3729,7 @@ index f970371..c4f6fc9 100644
              ( encodeObject ("hash" .= hash <> "labels" .= labels)
              , scripts
 diff --git a/server/src/Ogmios/Data/Json/Conway.hs b/server/src/Ogmios/Data/Json/Conway.hs
-index 494de61..76a9b0a 100644
+index 494de61..0bebbee 100644
 --- a/server/src/Ogmios/Data/Json/Conway.hs
 +++ b/server/src/Ogmios/Data/Json/Conway.hs
 @@ -58,24 +58,25 @@ import qualified Cardano.Ledger.Credential as Ledger
@@ -3769,7 +3792,7 @@ index 494de61..76a9b0a 100644
      Cn.CurrentTreasuryFieldNotSupported{} ->
          "Unsupported field in transaction: 'treasury'. Use plutus:v3 or higher, or remove this field."
      Cn.VotingProceduresFieldNotSupported{} ->
-@@ -228,14 +227,34 @@ encodeContextError humanReadablePurposeInEra err = encodeText $ case err of
+@@ -228,7 +227,7 @@ encodeContextError humanReadablePurposeInEra err = encodeText $ case err of
      Cn.BabbageContextError (Ba.ReferenceInputsNotSupported{}) ->
         "Reference inputs not supported in plutus:v1. Use plutus:v2 or higher."
      Cn.BabbageContextError (Ba.RedeemerPointerPointsToNothing purpose) ->
@@ -3778,10 +3801,10 @@ index 494de61..76a9b0a 100644
            in "Couldn't find corresponding redeemer for " <> title <> " #" <> show ptr <> ". Verify your transaction's construction."
      Cn.BabbageContextError (Ba.AlonzoContextError (Al.TimeTranslationPastHorizon e)) ->
          "Uncomputable slot arithmetic; transaction's validity bounds go beyond the foreseeable end of the current era: " <> e
-     Cn.BabbageContextError (Ba.AlonzoContextError (Al.TranslationLogicMissingInput i)) ->
+@@ -236,6 +235,28 @@ encodeContextError humanReadablePurposeInEra err = encodeText $ case err of
          "Unknown transaction input (missing from UTxO set): " <> Shelley.stringifyTxIn i
--    Cn.ReferenceInputsNotDisjointFromInputs{} ->
--        "Reference inputs overlap with regular inputs. They must be disjoint."
+     Cn.ReferenceInputsNotDisjointFromInputs{} ->
+         "Reference inputs overlap with regular inputs. They must be disjoint."
 +    Cn.BabbageContextError (Ba.AlonzoContextError (Al.CertificateNotSupported{})) ->
 +        "A certificate in the transaction isn't supported in neither plutus:v1 nor plutus:v2. Use plutus:v3 or higher."
 +    Cn.BabbageContextError (Ba.AlonzoContextError (Al.PlutusPurposeNotSupported{})) ->
@@ -3807,7 +3830,7 @@ index 494de61..76a9b0a 100644
  
  encodeConstitution
      :: Cn.Constitution era
-@@ -685,8 +704,8 @@ encodeScriptPurposeIndex = \case
+@@ -685,8 +706,8 @@ encodeScriptPurposeIndex = \case
          translate (Al.AlonzoMinting ix)
      Cn.ConwayCertifying (AsIx (AsIx -> ix)) ->
          translate (Al.AlonzoCertifying ix)
@@ -3818,7 +3841,7 @@ index 494de61..76a9b0a 100644
      Cn.ConwayVoting (AsIx ix) ->
          encodeObject
              ( "index" .=
-@@ -716,7 +735,7 @@ encodeScriptPurposeItem encodeTxCertInEra encodePParamsUpdateInEra = \case
+@@ -716,7 +737,7 @@ encodeScriptPurposeItem encodeTxCertInEra encodePParamsUpdateInEra = \case
      Cn.ConwayMinting (AsItem policyId) ->
          "purpose" .= encodeText "mint" <>
          "policy" .= Mary.encodePolicyId policyId
@@ -3827,7 +3850,7 @@ index 494de61..76a9b0a 100644
          "purpose" .= encodeText "withdraw" <>
          "rewardAccount" .= Shelley.encodeRewardAcnt acct
      Cn.ConwayVoting (AsItem voter) ->
-@@ -741,19 +760,19 @@ encodeScriptPurposeItem encodeTxCertInEra encodePParamsUpdateInEra = \case
+@@ -741,19 +762,19 @@ encodeScriptPurposeItem encodeTxCertInEra encodePParamsUpdateInEra = \case
  
  encodeTx
      :: (MetadataFormat, IncludeCbor)
@@ -3852,7 +3875,7 @@ index 494de61..76a9b0a 100644
         <>
          if includeTransactionCbor opts then
             "cbor" .= encodeByteStringBase16 (encodeCbor @ConwayEra x)
-@@ -762,8 +781,8 @@ encodeTx (fmt, opts) x =
+@@ -762,8 +783,8 @@ encodeTx (fmt, opts) x =
          )
    where
      auxiliary = do
@@ -3863,7 +3886,7 @@ index 494de61..76a9b0a 100644
          pure
              ( encodeObject ("hash" .= hash <> "labels" .= labels)
              , scripts
-@@ -803,7 +822,7 @@ encodeTxBody opts x scripts =
+@@ -803,7 +824,7 @@ encodeTxBody opts x scripts =
          Alonzo.encodeScriptIntegrityHash (Cn.ctbScriptIntegrityHash x) <>
      "fee" .=
          encodeCoin (Cn.ctbTxfee x) <>
@@ -3872,7 +3895,7 @@ index 494de61..76a9b0a 100644
          Allegra.encodeValidityInterval (Cn.ctbVldt x) <>
      "proposals" .=? OmitWhen null
          (encodeFoldable (encodeObject . encodeProposalProcedure encodePParamsUpdate))
-@@ -885,12 +904,12 @@ encodeVoter = encodeObject . \case
+@@ -885,12 +906,12 @@ encodeVoter = encodeObject . \case
          "id" .= Shelley.encodePoolId poolId
  
  humanReadablePurpose

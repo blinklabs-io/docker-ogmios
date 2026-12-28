@@ -147,6 +147,11 @@ labels. The source provenance is also available at
 
 This image runs `ogmios` directly. Supply the public node configuration and UNIX
 socket explicitly; it does not include network configuration or select a network
-by default. Existing version 7 flags, including `--include-cbor` and
+by default. It does not use
+`bin/entrypoint`, so `OGMIOS_HOST` and `OGMIOS_PORT` have no effect: `ogmios`
+listens on `127.0.0.1:1337` unless told otherwise, and a published container port
+is unreachable until you pass `--host 0.0.0.0`. The built-in health check probes
+port 1337; if you pass a different `--port`, override the check with
+`--health-cmd "/usr/local/bin/ogmios health-check --port <port>"`. Existing version 7 flags, including `--include-cbor` and
 `--metadata-detailed-schema`, remain available. Require fresh Dijkstra blocks,
 representative ledger queries and mempool calls before widening a rollout.

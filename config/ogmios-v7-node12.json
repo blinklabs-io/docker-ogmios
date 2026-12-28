@@ -2,7 +2,7 @@
   "baseRepository": "https://github.com/CardanoSolutions/ogmios",
   "baseRevision": "b3a830a1bf2fbfd0ce1fd0fb238aee2d73d7cdbe",
   "baseVersion": "7.0.0",
-  "patchSha256": "3bc696a912cb9d68755748b4dfc2c109724f03a455c70a8fd79d392ed7e1bc8c",
+  "patchSha256": "bf75f4c784b96f42c676ef042371bd6face77891de3de337a12b82bd4d9a486d",
   "compatibilityReferences": [
     "https://github.com/IntersectMBO/ogmios/commit/6ec7e451f6f9102052e3738aaa97f0e29b042901",
     "https://github.com/IntersectMBO/ogmios/commit/42c2bacd2d9c00087b5e29c98ee96c43ee857424",
