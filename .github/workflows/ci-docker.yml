@@ -12,6 +12,13 @@ on:
       - bin/**
       - config/**
       - .github/workflows/ci-docker.yml
+  workflow_dispatch:
+    inputs:
+      ogmios-ref:
+        default: ""
+        description: Full maintained Ogmios commit; empty uses the release default.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -20,6 +27,9 @@ jobs:
   orchestrate:
     uses: blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main
     with:
+      build-args: |-
+        OGMIOS_REF=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref || '' }}
+        OGMIOS_BUILD_BASE=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref != '' && 'ogmios-node12-toolchain' || 'ogmios-legacy-toolchain' }}
       build-target: ogmios
       check-dockerfile: true
       image-name: blinklabs-io/ogmios

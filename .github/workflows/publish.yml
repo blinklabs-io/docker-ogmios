@@ -7,6 +7,12 @@ on:
       - main
     tags:
       - v*.*.*
+  workflow_dispatch:
+    inputs:
+      ogmios-ref:
+        description: Full maintained Ogmios commit for compatibility publication.
+        required: true
+        type: string
 
 permissions:
   attestations: write
@@ -17,10 +23,14 @@ permissions:
 
 jobs:
   orchestrate:
+    if: "github.event_name != 'workflow_dispatch' || (inputs.ogmios-ref != '' \u0026\u0026 github.ref_type == 'branch' \u0026\u0026 github.ref_name != github.event.repository.default_branch)"
     uses: blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf
     secrets:
       docker-password: ${{ secrets.DOCKER_PASSWORD }}
     with:
+      build-args: |-
+        OGMIOS_REF=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref || '' }}
+        OGMIOS_BUILD_BASE=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref != '' && 'ogmios-node12-toolchain' || 'ogmios-legacy-toolchain' }}
       build-target: ogmios
       description: Ogmios built from source on Debian
       docker-image: blinklabs/ogmios
