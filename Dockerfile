@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
 ARG OGMIOS_BUILD_BASE=ogmios-legacy-toolchain
+ARG OGMIOS_VERSION=v6.15.0
+ARG OGMIOS_REF=
 # The release unit checks require Bookworm's PCRE3 development package.
 FROM ghcr.io/blinklabs-io/haskell:9.6.7-3.12.1.0-4@sha256:767e9fea59fb2bca95515bb813910964871b272f899d9e0fc2949d9e6a815804 AS ogmios-legacy-toolchain
 # Keep the compiler and assembler together for ARM64 target attributes.
@@ -20,8 +22,8 @@ FROM ${OGMIOS_BUILD_BASE} AS ogmios-build
 ARG TARGETARCH
 ARG CABAL_JOBS=2
 # Install ogmios
-ARG OGMIOS_VERSION=v6.15.0
-ARG OGMIOS_REF=
+ARG OGMIOS_VERSION
+ARG OGMIOS_REF
 ENV OGMIOS_VERSION=${OGMIOS_VERSION}
 COPY config/patches/ogmios-v6.15.0-session-gauge.patch /tmp/session-gauge.patch
 RUN --mount=type=cache,id=ogmios-cabal-packages-${TARGETARCH},sharing=locked,target=/root/.cache/cabal/packages \
@@ -58,9 +60,10 @@ RUN --mount=type=cache,id=ogmios-cabal-packages-${TARGETARCH},sharing=locked,tar
 FROM ghcr.io/blinklabs-io/cardano-configs:20261216-1 AS cardano-configs
 
 FROM debian:bookworm-slim AS ogmios
+ARG OGMIOS_VERSION
 ARG OGMIOS_REF
 ARG OGMIOS_BUILD_BASE
-LABEL io.blinklabs.ogmios.source-ref="${OGMIOS_REF}" \
+LABEL io.blinklabs.ogmios.source-ref="${OGMIOS_REF:-tags/${OGMIOS_VERSION}}" \
       io.blinklabs.ogmios.build-base="${OGMIOS_BUILD_BASE}"
 ENV LD_LIBRARY_PATH="/usr/local/lib"
 ENV PKG_CONFIG_PATH="/usr/local/lib/pkgconfig"
