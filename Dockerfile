@@ -19,6 +19,7 @@ RUN apt-get update -qq \
     && cabal user-config init \
     && sed -i 's|url: http://hackage.haskell.org/|url: https://hackage.haskell.org/|' /root/.config/cabal/config
 FROM ${OGMIOS_BUILD_BASE} AS ogmios-build
+ARG OGMIOS_BUILD_BASE
 ARG TARGETARCH
 ARG CABAL_JOBS=2
 # Install ogmios
@@ -27,8 +28,8 @@ ARG OGMIOS_REF
 ENV OGMIOS_VERSION=${OGMIOS_VERSION}
 COPY config/patches/ogmios-v6.15.0-session-gauge.patch /tmp/session-gauge.patch
 RUN --mount=type=cache,id=ogmios-cabal-packages-${TARGETARCH},sharing=locked,target=/root/.cache/cabal/packages \
-    --mount=type=cache,id=ogmios-cabal-store-${TARGETARCH}-ghc967,sharing=locked,target=/root/.local/state/cabal/store \
-    --mount=type=cache,id=ogmios-v6-dist-${TARGETARCH}-ghc967,sharing=locked,target=/ogmios-dist \
+    --mount=type=cache,id=ogmios-cabal-store-${TARGETARCH}-ghc967-${OGMIOS_BUILD_BASE},sharing=locked,target=/root/.local/state/cabal/store \
+    --mount=type=cache,id=ogmios-v6-dist-${TARGETARCH}-ghc967-${OGMIOS_BUILD_BASE},sharing=locked,target=/ogmios-dist \
     OGMIOS_SOURCE_REF="${OGMIOS_REF:-tags/${OGMIOS_VERSION}}" \
     && echo "Building ${OGMIOS_SOURCE_REF}..." \
     && echo "${OGMIOS_SOURCE_REF}" > /OGMIOS_BRANCH \
