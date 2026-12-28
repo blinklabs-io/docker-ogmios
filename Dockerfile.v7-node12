@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1
+FROM ghcr.io/blinklabs-io/haskell:9.6.7-3.12.1.0-4@sha256:767e9fea59fb2bca95515bb813910964871b272f899d9e0fc2949d9e6a815804 AS haskell
+FROM gcc:15-trixie@sha256:3a120d6c620cdd4d7d7a1e431383f78b33ceba3750b181343309219504f12bab AS build
+COPY --from=haskell /usr/local/ /usr/local/
+COPY --from=haskell /root/.local/bin/cabal /usr/local/bin/cabal
+ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/lib64
+ENV PKG_CONFIG_PATH=/usr/local/lib/pkgconfig
+RUN apt-get update -qq && apt-get install -y --no-install-recommends libffi8 libnuma1 libtinfo6 libgmp-dev zlib1g-dev pkg-config && rm -rf /var/lib/apt/lists/*
+RUN gcc --version | head -1; as --version | head -1; ghc --version && cabal --version && cabal path --remote-repo-cache --store-dir
+
+RUN settings="$(ghc --print-libdir)/settings" && \
+    sed -i 's/-fuse-ld=gold/-fuse-ld=bfd/g; s/"ld.gold"/"ld.bfd"/g' "$settings" && \
+    ghc --info | grep -E 'C compiler link flags|ld command|ld flags' && \
+    printf 'main = pure ()\n' > /tmp/CompilerHello.hs && \
+    ghc /tmp/CompilerHello.hs -o /tmp/compiler-hello && /tmp/compiler-hello
+RUN sed -i 's|url: http://hackage.haskell.org/|url: https://hackage.haskell.org/|' /root/.config/cabal/config
+ENV OGMIOS_VERSION=v7.0.0
+WORKDIR /code
+COPY config/patches/ogmios-v7.0.0-node12.patch /tmp/v7-node12.patch
+COPY config/ogmios-v7-node12.json /source-provenance.json
+RUN --mount=type=cache,id=ogmios-cabal-packages-arm64,sharing=locked,target=/root/.cache/cabal/packages \
+    --mount=type=cache,id=ogmios-cabal-store-arm64-ghc967,sharing=locked,target=/root/.local/state/cabal/store \
+    --mount=type=cache,id=ogmios-v7-dist-arm64-ghc967,sharing=locked,target=/ogmios-v7-dist \
+    test "$(dpkg --print-architecture)" = arm64 \
+    && echo "bf75f4c784b96f42c676ef042371bd6face77891de3de337a12b82bd4d9a486d  /tmp/v7-node12.patch" | sha256sum --check \
+    && cabal path --remote-repo-cache --store-dir > /tmp/cabal-paths \
+    && grep -Fx 'remote-repo-cache: /root/.cache/cabal/packages' /tmp/cabal-paths \
+    && grep -Fx 'store-dir: /root/.local/state/cabal/store' /tmp/cabal-paths \
+    && git clone --branch v7.0.0 --depth 1 https://github.com/CardanoSolutions/ogmios.git /code/ogmios \
+    && cd /code/ogmios \
+    && test "$(git rev-parse HEAD)" = b3a830a1bf2fbfd0ce1fd0fb238aee2d73d7cdbe \
+    && git submodule update --init --recursive \
+    && git apply --check /tmp/v7-node12.patch && git apply /tmp/v7-node12.patch \
+    && cd server \
+    && printf 'with-compiler: ghc-9.6.7\n' > cabal.project.local \
+    && cabal update \
+    && cabal build exe:ogmios --jobs=8 --builddir=/ogmios-v7-dist \
+    && cp "$(cabal list-bin exe:ogmios --builddir=/ogmios-v7-dist)" /ogmios \
+    && /ogmios --version > /ogmios-version.txt \
+    && grep -Fx 'v7.0.0 (b3a830a1)' /ogmios-version.txt
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS ogmios-v7-node12
+ARG VCS_REF
+LABEL org.opencontainers.image.source="https://github.com/blinklabs-io/docker-ogmios" \
+      org.opencontainers.image.revision="${VCS_REF}" \
+      org.opencontainers.image.version="7.0.0-node12-1" \
+      io.blinklabs.ogmios.upstream-revision="b3a830a1bf2fbfd0ce1fd0fb238aee2d73d7cdbe" \
+      io.blinklabs.ogmios.patch-sha256="bf75f4c784b96f42c676ef042371bd6face77891de3de337a12b82bd4d9a486d"
+ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/lib64
+COPY --from=build /usr/local/lib/libsodium.so* /usr/local/lib/
+COPY --from=build /usr/local/lib/libsecp256k1.so* /usr/local/lib/
+COPY --from=build /ogmios /usr/local/bin/ogmios
+COPY --from=build /source-provenance.json /usr/local/share/ogmios/source-provenance.json
+RUN test "${#VCS_REF}" -eq 40 \
+    && case "$VCS_REF" in *[!0-9a-f]*) exit 1 ;; esac \
+    && apt-get update -qq \
+    && apt-get install -y --no-install-recommends ca-certificates libgmp10 zlib1g \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/local/bin/ogmios --version | grep -Fx 'v7.0.0 (b3a830a1)'
+EXPOSE 1337
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 CMD ["/usr/local/bin/ogmios", "health-check", "--port", "1337"]
+STOPSIGNAL SIGINT
+ENTRYPOINT ["/usr/local/bin/ogmios"]
