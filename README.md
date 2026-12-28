@@ -92,3 +92,25 @@ Direct Ogmios subcommands are also available:
 docker run --rm ghcr.io/blinklabs-io/ogmios version
 docker run --rm ghcr.io/blinklabs-io/ogmios health-check --port 1337
 ```
+
+## Building an exact maintained upstream revision
+
+`OGMIOS_REF` selects an explicit IntersectMBO/ogmios revision instead of the
+`OGMIOS_VERSION` tag. Use a full commit identifier for reproducible compatibility
+builds. An explicit ref builds unmodified upstream source; the tag-specific
+session-gauge patch applies only to the default v6.15.0 tag build.
+
+For example, the maintained upstream revision below updates its Cardano
+libraries for Dijkstra block decoding. It is a source revision, not an Ogmios
+release or a replacement for the separate version 7 API contract.
+
+```bash
+docker build --target ogmios \
+  --build-arg OGMIOS_REF=6163162af6c718be09ad17133f0bfb8b2cae82aa \
+  -t ogmios:intersect-6163162a .
+```
+
+Keep the existing socket, node configuration and API settings when validating a
+compatibility build. Require continuing chain-sync progress and successful
+ledger-state queries; an initial connected health tick alone does not establish
+that the next block can be decoded.

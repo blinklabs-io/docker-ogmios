@@ -1,15 +1,17 @@
 FROM ghcr.io/blinklabs-io/haskell:9.6.7-3.12.1.0-4 AS ogmios-build
 # Install ogmios
 ARG OGMIOS_VERSION=v6.15.0
+ARG OGMIOS_REF=
 ENV OGMIOS_VERSION=${OGMIOS_VERSION}
 COPY config/patches/ogmios-v6.15.0-session-gauge.patch /tmp/session-gauge.patch
-RUN echo "Building tags/${OGMIOS_VERSION}..." \
-    && echo tags/${OGMIOS_VERSION} > /OGMIOS_BRANCH \
+RUN OGMIOS_SOURCE_REF="${OGMIOS_REF:-tags/${OGMIOS_VERSION}}" \
+    && echo "Building ${OGMIOS_SOURCE_REF}..." \
+    && echo "${OGMIOS_SOURCE_REF}" > /OGMIOS_BRANCH \
     && git clone https://github.com/IntersectMBO/ogmios.git \
     && cd ogmios \
     && git fetch --all --recurse-submodules --tags \
-    && git checkout tags/${OGMIOS_VERSION} \
-    && if [ "$OGMIOS_VERSION" = "v6.15.0" ]; then \
+    && git checkout "${OGMIOS_SOURCE_REF}" \
+    && if [ -z "$OGMIOS_REF" ] && [ "$OGMIOS_VERSION" = "v6.15.0" ]; then \
          git apply --check /tmp/session-gauge.patch && git apply /tmp/session-gauge.patch; \
        fi \
     && git submodule update --init --recursive \
@@ -19,7 +21,7 @@ RUN echo "Building tags/${OGMIOS_VERSION}..." \
     && cabal build exe:ogmios \
     && mkdir -p /root/.local/bin/ \
     && cp -p "$(cabal list-bin exe:ogmios)" /root/.local/bin/ \
-    && if [ "$OGMIOS_VERSION" = "v6.15.0" ]; then \
+    && if [ -z "$OGMIOS_REF" ] && [ "$OGMIOS_VERSION" = "v6.15.0" ]; then \
          apt-get update -qq \
          && apt-get install -y --no-install-recommends libpcre3-dev \
          && cabal test ogmios:test:unit --test-options="--match recordSession --fail-on=empty"; \
