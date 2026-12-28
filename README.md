@@ -114,3 +114,44 @@ Keep the existing socket, node configuration and API settings when validating a
 compatibility build. Require continuing chain-sync progress and successful
 ledger-state queries; an initial connected health tick alone does not establish
 that the next block can be decoded.
+
+## Preview Node12 with the version 7 API
+
+`Dockerfile.v7-node12` builds the genuine CardanoSolutions v7.0.0 source at
+`b3a830a1bf2fbfd0ce1fd0fb238aee2d73d7cdbe` with the checked compatibility patch in
+`config/patches/ogmios-v7.0.0-node12.patch`. Its Cardano library and adapter changes
+come from the maintained IntersectMBO revisions listed in
+`config/ogmios-v7-node12.json`. The upstream source and patch retain MPL-2.0;
+`config/patches/LICENSE.ogmios` contains that license.
+
+This separate ARM64 image preserves the version 7 API and reports v7.0.0. It is
+for Preview Node12 only. The updated consensus library cannot decode Node11
+Conway debug-state responses used by the nonces and operational-certificate
+queries. Do not select this image for other networks or replace the default
+version 6 build with it.
+
+Build with an immutable source revision label:
+
+```bash
+docker buildx build --platform linux/arm64 \
+  --file Dockerfile.v7-node12 --target ogmios-v7-node12 \
+  --build-arg VCS_REF="$(git rev-parse HEAD)" \
+  --tag ogmios:v7-node12-preview .
+```
+
+The compiler image uses GCC 15 and its matching assembler for the unchanged
+ARM64 dependency sources, without global CPU feature flags. The runtime checks
+the binary version and records the source revision and patch checksum in its OCI
+labels. The source provenance is also available at
+`/usr/local/share/ogmios/source-provenance.json` inside the image.
+
+This image runs `ogmios` directly. Supply the public node configuration and UNIX
+socket explicitly; it does not include network configuration or select a network
+by default. It does not use
+`bin/entrypoint`, so `OGMIOS_HOST` and `OGMIOS_PORT` have no effect: `ogmios`
+listens on `127.0.0.1:1337` unless told otherwise, and a published container port
+is unreachable until you pass `--host 0.0.0.0`. The built-in health check probes
+port 1337; if you pass a different `--port`, override the check with
+`--health-cmd "/usr/local/bin/ogmios health-check --port <port>"`. Existing version 7 flags, including `--include-cbor` and
+`--metadata-detailed-schema`, remain available. Require fresh Dijkstra blocks,
+representative ledger queries and mempool calls before widening a rollout.
