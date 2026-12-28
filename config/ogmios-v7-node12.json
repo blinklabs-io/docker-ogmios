@@ -1,0 +1,20 @@
+{
+  "baseRepository": "https://github.com/CardanoSolutions/ogmios",
+  "baseRevision": "b3a830a1bf2fbfd0ce1fd0fb238aee2d73d7cdbe",
+  "baseVersion": "7.0.0",
+  "patchSha256": "3bc696a912cb9d68755748b4dfc2c109724f03a455c70a8fd79d392ed7e1bc8c",
+  "compatibilityReferences": [
+    "https://github.com/IntersectMBO/ogmios/commit/6ec7e451f6f9102052e3738aaa97f0e29b042901",
+    "https://github.com/IntersectMBO/ogmios/commit/42c2bacd2d9c00087b5e29c98ee96c43ee857424",
+    "https://github.com/IntersectMBO/ogmios/commit/87e7e3d2d27f926b8c5595d819c712ae4878467a",
+    "https://github.com/IntersectMBO/ogmios/commit/851726b9fb72b24209a37867e0cdad801f6a4e28",
+    "https://github.com/IntersectMBO/ogmios/commit/1b6b603f56408e9e8786f4b9baba0452fece1981",
+    "https://github.com/IntersectMBO/ogmios/commit/ed69be513fd599fe6def50c6266655af595f17d7"
+  ],
+  "compatibilityScope": "Preview Node12 only; Conway debug-state queries are not compatible with Node11",
+  "architecture": "arm64",
+  "versionContract": "Ogmios7.0.0",
+  "license": "MPL-2.0",
+  "globalIsaFlags": false,
+  "dependencySourceEdits": false
+}
