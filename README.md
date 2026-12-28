@@ -107,6 +107,7 @@ release or a replacement for the separate version 7 API contract.
 ```bash
 docker build --target ogmios \
   --build-arg OGMIOS_REF=6163162af6c718be09ad17133f0bfb8b2cae82aa \
+  --build-arg OGMIOS_BUILD_BASE=ogmios-node12-toolchain \
   -t ogmios:intersect-6163162a .
 ```
 
@@ -114,3 +115,19 @@ Keep the existing socket, node configuration and API settings when validating a
 compatibility build. Require continuing chain-sync progress and successful
 ledger-state queries; an initial connected health tick alone does not establish
 that the next block can be decoded.
+
+The maintained Node12 source uses `ogmios-node12-toolchain`, which pairs GCC 15
+with its assembler and the pinned Haskell compiler. Dependency sources and global
+CPU feature flags are unchanged. The default `ogmios-legacy-toolchain` preserves
+the release build and its session-gauge unit check. `CABAL_JOBS` controls compiler
+parallelism and defaults to two. Architecture-specific locked caches keep
+concurrent builds separate.
+
+Both toolchains produce the existing Bookworm runtime, which executes the binary
+during the image build. The resolved upstream commit is retained in
+`/usr/local/share/ogmios/source-revision`; OCI labels record the selected source
+ref and toolchain.
+
+The `6163162a` compatibility build is for Preview Node12. Its consensus decoder
+does not support Node11 Conway debug-state queries; do not use it as a shared
+network image pin.
