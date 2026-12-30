@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-ARG OGMIOS_BUILD_BASE=ogmios-legacy-toolchain
+ARG OGMIOS_BUILD_BASE=ogmios-node12-toolchain
 ARG OGMIOS_VERSION=v6.16.0
 ARG OGMIOS_REF=
 # The release unit checks require Bookworm's PCRE3 development package.
