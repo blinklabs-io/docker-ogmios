@@ -6,8 +6,8 @@ Debian. This follows the same general pattern as
 a Blink Haskell build image compiles the upstream release, then a slim runtime
 image carries the executable and shared runtime libraries.
 
-The default build targets [Ogmios v6.15.0](https://github.com/IntersectMBO/ogmios/releases/tag/v6.15.0)
-and requires cardano-node 10.7.0 or newer.
+The default build targets [Ogmios v6.16.0](https://github.com/IntersectMBO/ogmios/releases/tag/v6.16.0)
+and requires cardano-node 11.3.0. It is incompatible with cardano-node 11.2.x.
 
 For `v6.15.0`, the build applies a [session metrics patch](config/patches/ogmios-v6.15.0-session-gauge.patch)
 so failed or cancelled sessions release their active connection count.

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG OGMIOS_BUILD_BASE=ogmios-legacy-toolchain
-ARG OGMIOS_VERSION=v6.15.0
+ARG OGMIOS_VERSION=v6.16.0
 ARG OGMIOS_REF=
 # The release unit checks require Bookworm's PCRE3 development package.
 FROM ghcr.io/blinklabs-io/haskell:9.6.7-3.12.1.0-4@sha256:767e9fea59fb2bca95515bb813910964871b272f899d9e0fc2949d9e6a815804 AS ogmios-legacy-toolchain
