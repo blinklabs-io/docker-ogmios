@@ -58,7 +58,7 @@ RUN --mount=type=cache,id=ogmios-cabal-packages-${TARGETARCH},sharing=locked,tar
     && rm -rf /code/ogmios/server/dist-newstyle/ \
     && rm -rf /root/.cabal/store/ghc-${GHC_VERSION}
 
-FROM ghcr.io/blinklabs-io/cardano-configs:20261216-1 AS cardano-configs
+FROM ghcr.io/blinklabs-io/cardano-configs:20261227-1 AS cardano-configs
 
 FROM debian:bookworm-slim AS ogmios
 ARG OGMIOS_VERSION
