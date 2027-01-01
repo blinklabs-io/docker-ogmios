@@ -6,8 +6,11 @@ Debian. This follows the same general pattern as
 a Blink Haskell build image compiles the upstream release, then a slim runtime
 image carries the executable and shared runtime libraries.
 
-The default build targets [Ogmios v6.15.0](https://github.com/IntersectMBO/ogmios/releases/tag/v6.15.0)
-and requires cardano-node 10.7.0 or newer.
+The default build targets [Ogmios v6.16.0](https://github.com/IntersectMBO/ogmios/releases/tag/v6.16.0)
+and requires cardano-node 11.3.0. It is incompatible with cardano-node 11.2.x.
+Upstream supports the v6.16.0 and cardano-node 11.3.0 pairing on preprod only,
+because the 11.3.0 mainnet images are pre-release node builds. For mainnet,
+build `OGMIOS_VERSION=v6.15.0` and run it with cardano-node 11.2.3.
 
 For `v6.15.0`, the build applies a [session metrics patch](config/patches/ogmios-v6.15.0-session-gauge.patch)
 so failed or cancelled sessions release their active connection count.
@@ -98,7 +101,7 @@ docker run --rm ghcr.io/blinklabs-io/ogmios health-check --port 1337
 `OGMIOS_REF` selects an explicit IntersectMBO/ogmios revision instead of the
 `OGMIOS_VERSION` tag. Use a full commit identifier for reproducible compatibility
 builds. An explicit ref builds unmodified upstream source; the tag-specific
-session-gauge patch applies only to the default v6.15.0 tag build.
+session-gauge patch applies only to a v6.15.0 tag build.
 
 For example, the maintained upstream revision below updates its Cardano
 libraries for Dijkstra block decoding. It is a source revision, not an Ogmios
@@ -118,8 +121,9 @@ that the next block can be decoded.
 
 The maintained Node12 source uses `ogmios-node12-toolchain`, which pairs GCC 15
 with its assembler and the pinned Haskell compiler. Dependency sources and global
-CPU feature flags are unchanged. The default `ogmios-legacy-toolchain` preserves
-the release build and its session-gauge unit check. `CABAL_JOBS` controls compiler
+CPU feature flags are unchanged. The `ogmios-legacy-toolchain` target preserves
+the release build. Its session-gauge unit check runs only for a v6.15.0 build
+with an empty `OGMIOS_REF`. `CABAL_JOBS` controls compiler
 parallelism and defaults to two. Architecture-specific locked caches keep
 concurrent builds separate.
 
