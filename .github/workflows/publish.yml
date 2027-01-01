@@ -30,7 +30,7 @@ jobs:
     with:
       build-args: |-
         OGMIOS_REF=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref || '' }}
-        OGMIOS_BUILD_BASE=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref != '' && 'ogmios-node12-toolchain' || 'ogmios-legacy-toolchain' }}
+        OGMIOS_BUILD_BASE=ogmios-node12-toolchain
       build-target: ogmios
       description: Ogmios built from source on Debian
       docker-image: blinklabs/ogmios
